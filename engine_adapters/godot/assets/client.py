@@ -34,6 +34,15 @@ from ..config import (
     GodotClientConfig,
 )
 from ..contracts import GodotOperationResult
+from .atlas import (
+    AtlasImportError,
+    AtlasPlan,
+    SPRITE_MANIFEST_VERSION,
+    TILESET_MANIFEST_VERSION,
+    build_sprite_plan,
+    build_tileset_plan,
+    load_manifest,
+)
 
 SUPPORTED_IMPORT_ASSET_TYPES = {
     "audio",
@@ -44,8 +53,10 @@ SUPPORTED_IMPORT_ASSET_TYPES = {
     "motion",
     "prop",
     "scene",
+    "sprite",
     "static_mesh",
     "texture",
+    "tileset",
     "weapon",
 }
 SUPPORTED_SUFFIXES = {
@@ -57,12 +68,24 @@ SUPPORTED_SUFFIXES = {
     "motion": {".glb", ".gltf", ".fbx", ".dae"},
     "prop": {".glb", ".gltf", ".fbx", ".blend", ".dae"},
     "scene": {".tscn", ".scn", ".glb", ".gltf", ".fbx"},
+    "sprite": {".png", ".webp"},
     "static_mesh": {".glb", ".gltf", ".fbx", ".blend", ".dae"},
     "texture": {".png", ".jpg", ".jpeg", ".webp", ".svg", ".exr", ".hdr", ".ktx"},
+    "tileset": {".png", ".webp"},
     "weapon": {".glb", ".gltf", ".fbx", ".blend", ".dae"},
 }
 TYPE_ALIASES = {"object": "prop", "animation": "motion", "world": "scene"}
 SPAWNABLE_TYPES = {"avatar", "environment", "prop", "scene", "static_mesh", "weapon"}
+
+#: Atlas kinds import as a texture **plus** a generated native resource, so they get
+#: their own path: the plain texture import has no way to express the grid.
+ATLAS_ASSET_TYPES = {"sprite", "tileset"}
+
+#: Artifact keys a sprite/tileset task declares in `meta.json`.
+ATLAS_MANIFEST_KEYS = {
+    "sprite": ("sprite_manifest_path", "sprite.json"),
+    "tileset": ("tileset_manifest_path", "tileset.json"),
+}
 
 
 def _normalize_type(asset_type: str) -> str:
@@ -834,6 +857,358 @@ class GodotAssetsClient:
 
     def import_audio(self, source: Mapping[str, Any], **kwargs: Any) -> dict[str, Any]:
         return self._typed_import("assets.import_audio", source, "audio", **kwargs)
+
+    def import_sprite(
+        self,
+        source: Mapping[str, Any],
+        *,
+        destination: str = "",
+        animation_prefix: str = "",
+        fps: float | None = None,
+        options: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """
+        Import a sprite sheet as a native ``SpriteFrames`` plus an ``AnimatedSprite2D``.
+
+        The atlas PNG is imported first so its import sidecar exists, then the
+        manifest's grid is translated into one animation per **direction** and the
+        result is loaded by Godot to prove it works.
+
+        Args:
+            source: Task identity — `game_id`, `run_id`, `task_kind="sprite"`,
+                `task_id`, and optionally `artifact_key` for the atlas.
+            destination: Project-relative directory; defaults to
+                `assets/imported/sprites`.
+            animation_prefix: Prepended to each direction name, so a caller can ask
+                for `walk_left` from the canonical `left`.
+            fps: Playback rate; defaults to the manifest's, then 10.
+            options: `name`, `replace_existing`, `dry_run`, `create_scene`.
+
+        Returns:
+            The standard Godot result envelope. On success `artifacts[0]` is the
+            `SpriteFrames` and `payload["scene_path"]` is the instanceable scene.
+        """
+        return self._import_atlas(
+            "assets.import_sprite",
+            source,
+            "sprite",
+            destination=destination,
+            animation_prefix=animation_prefix,
+            fps=fps,
+            options=options,
+        )
+
+    def import_tileset(
+        self,
+        source: Mapping[str, Any],
+        *,
+        destination: str = "",
+        options: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """
+        Import a tile atlas as a native ``TileSet`` plus a ``TileMapLayer``.
+
+        Every grid cell is registered as an explicit tile, so the engine's tile
+        count always matches the manifest's — an inferred range would let the two
+        drift apart with nothing noticing.
+
+        Args:
+            source: Task identity — `game_id`, `run_id`, `task_kind="tileset"`,
+                `task_id`, and optionally `artifact_key` for the atlas.
+            destination: Project-relative directory; defaults to
+                `assets/imported/tilesets`.
+            options: `name`, `replace_existing`, `dry_run`, `create_scene`.
+
+        Returns:
+            The standard Godot result envelope. On success `artifacts[0]` is the
+            `TileSet` and `payload["scene_path"]` is the `TileMapLayer` scene.
+        """
+        return self._import_atlas(
+            "assets.import_tileset",
+            source,
+            "tileset",
+            destination=destination,
+            options=options,
+        )
+
+    def _import_atlas(
+        self,
+        operation: str,
+        source: Mapping[str, Any],
+        asset_type: str,
+        *,
+        destination: str = "",
+        animation_prefix: str = "",
+        fps: float | None = None,
+        options: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """
+        Shared implementation for the atlas kinds.
+
+        The manifest is the contract between the artifact and the engine, so it is
+        version-checked before anything is written, and the generated resource is
+        loaded by Godot afterwards. A plausible-looking translation is not evidence
+        that it loads.
+        """
+        try:
+            resolved_options = dict(options or {})
+        except Exception as exc:
+            return GodotOperationResult.failure(
+                operation, f"{type(exc).__name__}: {exc}"
+            ).to_dict()
+
+        try:
+            resolved = self._sources.resolve(source, asset_type=asset_type)
+            manifest_path = self._atlas_manifest_path(resolved, asset_type)
+            expected_version = (
+                SPRITE_MANIFEST_VERSION if asset_type == "sprite"
+                else TILESET_MANIFEST_VERSION
+            )
+            manifest = load_manifest(manifest_path, expected_version, asset_type)
+            target_root, resource_root = self._destination(
+                destination
+                or GODOT_ASSET_TYPE_DEFAULT_DESTS.get(asset_type, DEFAULT_IMPORT_ROOT)
+            )
+        except Exception as exc:
+            return GodotOperationResult.failure(
+                operation,
+                f"{type(exc).__name__}: {exc}",
+                payload={"source": source_descriptor(source), "asset_type": asset_type},
+            ).to_dict()
+
+        dry_run = bool(resolved_options.pop("dry_run", False))
+        replace_existing = bool(resolved_options.pop("replace_existing", False))
+
+        # 1. Import the atlas itself, so its .import sidecar exists before the
+        #    generated resource starts referencing it.
+        atlas_result = self.import_asset(
+            source,
+            "texture",
+            destination=resource_root,
+            options={**resolved_options, "replace_existing": replace_existing},
+        )
+        if not atlas_result.get("ok"):
+            atlas_result["operation"] = operation
+            atlas_result.setdefault("payload", {})["stage"] = "atlas"
+            return atlas_result
+
+        atlas_payload = atlas_result.get("payload") or {}
+        atlas_resource_path = str(atlas_payload.get("resource_path") or "")
+        atlas_target = Path(str(atlas_payload.get("target_path") or ""))
+        if not atlas_resource_path or not atlas_target.name:
+            return GodotOperationResult.failure(
+                operation,
+                "Atlas import reported success without a resource path",
+                payload={"atlas": atlas_payload},
+            ).to_dict()
+
+        # 2. Build the native resource next to the atlas.
+        resource_name = _safe_asset_name(
+            str(resolved_options.pop("name", "") or resolved.task_id)
+        )
+        create_scene = bool(resolved_options.pop("create_scene", True))
+        try:
+            # Single source of truth for paths: the plan owns project-relative
+            # destinations and the client writes them under `target_root`, which
+            # `_destination` already validated. An earlier revision had the plan
+            # emit directory *names* while the client prefixed the full relative
+            # path, which nested the output (`sprites/sprites/...`) and left the
+            # res:// path pointing at a file that did not exist.
+            plan = (
+                build_sprite_plan(
+                    manifest,
+                    atlas_resource_path,
+                    resource_name=resource_name,
+                    animation_prefix=animation_prefix,
+                    fps=fps,
+                    destination_dir=resource_root,
+                )
+                if asset_type == "sprite"
+                else build_tileset_plan(
+                    manifest,
+                    atlas_resource_path,
+                    resource_name=resource_name,
+                    destination_dir=resource_root,
+                    create_layer=create_scene,
+                )
+            )
+        except AtlasImportError as exc:
+            return GodotOperationResult.failure(
+                operation, str(exc),
+                payload={"manifest_path": str(manifest_path), "asset_type": asset_type},
+            ).to_dict()
+        except Exception as exc:
+            return GodotOperationResult.failure(
+                operation, f"{type(exc).__name__}: {exc}",
+                payload={"manifest_path": str(manifest_path), "asset_type": asset_type},
+            ).to_dict()
+
+        # The plan's keys are already **project-relative** (they mirror the res://
+        # paths), so the write root is the project directory. Using `target_root`
+        # here would prepend the destination a second time — the target_root already
+        # contains `resource_root`.
+        project_dir = self._project_dir()
+        written: list[Path] = []
+        conflicts = [
+            project_dir / relative
+            for relative in plan.files
+            if (project_dir / relative).exists()
+        ]
+        if conflicts and not replace_existing and not dry_run:
+            return GodotOperationResult.failure(
+                operation,
+                "Generated resource already exists and replace_existing is false: "
+                + ", ".join(str(path) for path in conflicts),
+                payload={"conflicts": [str(path) for path in conflicts]},
+            ).to_dict()
+
+        if not dry_run:
+            try:
+                for relative, text in plan.files.items():
+                    target = project_dir / relative
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(text, encoding="utf-8")
+                    written.append(target)
+            except Exception as exc:
+                return GodotOperationResult.failure(
+                    operation, f"{type(exc).__name__}: {exc}",
+                    payload={"written": [str(path) for path in written]},
+                ).to_dict()
+
+        # 3. Copy the manifest into the project: it is the record of what the
+        #    engine-side resource represents, and a consumer may want to re-derive.
+        manifest_target = target_root / f"{resource_name}.manifest.json"
+        if not dry_run:
+            try:
+                shutil.copy2(manifest_path, manifest_target)
+                written.append(manifest_target)
+            except Exception as exc:
+                return GodotOperationResult.failure(
+                    operation, f"{type(exc).__name__}: {exc}",
+                    payload={"written": [str(path) for path in written]},
+                ).to_dict()
+
+        payload: dict[str, Any] = {
+            "source": resolved.descriptor(),
+            "source_path": str(resolved.path),
+            "manifest_path": str(manifest_path),
+            "asset_type": asset_type,
+            "destination": resource_root,
+            "resource_path": plan.resource_path,
+            "resource_target_path": str(project_dir / Path(plan.resource_file)),
+            "scene_path": plan.scene_path,
+            "atlas_resource_path": atlas_resource_path,
+            "replace_existing": replace_existing,
+            "dry_run": dry_run,
+            **plan.details,
+        }
+
+        if dry_run:
+            return GodotOperationResult.success(
+                operation,
+                payload=payload,
+                warnings=["dry_run: nothing was written to the project"],
+            ).to_dict()
+
+        # 4. Let Godot import and load it. `--import` refreshes the .import cache for
+        #    the new files; the inspection then proves the resource actually loads.
+        try:
+            import_process = self._transport.run(
+                ["--import"], timeout=float(self._config.import_timeout)
+            )
+            import_errors = godot_import_error_lines(
+                (import_process.stdout or "") + "\n" + (import_process.stderr or "")
+            )
+            if import_process.returncode != 0 or import_errors:
+                return GodotOperationResult.failure(
+                    operation,
+                    "Godot import reported errors for the generated atlas resource",
+                    payload={**payload, "import_errors": import_errors,
+                             "import_exit_code": import_process.returncode},
+                ).to_dict()
+
+            inspection_process, inspection = self._inspect_native(plan.resource_path)
+            errors = validate_resource_inspection(inspection, asset_type)
+            if not inspection.get("ok") or errors:
+                return GodotOperationResult.failure(
+                    operation,
+                    "Generated atlas resource failed native validation: "
+                    + "; ".join(errors or [str(inspection.get("error") or "unknown")]),
+                    payload={**payload, "inspection": inspection},
+                ).to_dict()
+        except Exception as exc:
+            return GodotOperationResult.failure(
+                operation, f"{type(exc).__name__}: {exc}", payload=payload
+            ).to_dict()
+
+        payload["inspection"] = inspection
+        payload["import_exit_code"] = import_process.returncode
+        payload["inspection_exit_code"] = inspection_process.returncode
+
+        artifact = {
+            "artifact_id": resource_name,
+            "asset_type": asset_type,
+            "resource_path": plan.resource_path,
+            "resource_class": str(inspection.get("resource_class") or ""),
+            "source_path": str(resolved.path),
+            "spawnable": bool(plan.scene_path),
+            "scene_path": plan.scene_path,
+            "manifest_path": str(manifest_target),
+        }
+        warnings: list[str] = []
+        if asset_type == "tileset" and not manifest.get("tileable", False):
+            warnings.append(
+                "tileset manifest declares tileable=false; seam quality was not "
+                "verified and should not be assumed"
+            )
+        for warning in atlas_result.get("warnings") or []:
+            warnings.append(f"atlas import: {warning}")
+
+        result = GodotOperationResult.success(
+            operation, artifacts=[artifact], payload=payload, warnings=warnings
+        ).to_dict()
+        # Preserve the atlas import's diagnostics rather than discarding them: an
+        # importer problem often shows up there, not here.
+        result["diagnostics"] = list(atlas_result.get("diagnostics") or [])
+        return result
+
+    @staticmethod
+    def _atlas_manifest_path(resolved: ResolvedAssetSource, asset_type: str) -> Path:
+        """
+        Locate the grid manifest belonging to an atlas artifact.
+
+        `meta.json` declares it, which is the reliable route. The filename fallback
+        exists because a flat-mode run writes no `meta.json`, and a caller should get
+        a clear "manifest not found" rather than a confusing grid error.
+        """
+        keys = ATLAS_MANIFEST_KEYS.get(asset_type, ())
+        for key in keys[:-1]:
+            declared = resolved.metadata.get(key)
+            if isinstance(declared, str) and declared.strip():
+                candidate = Path(declared).expanduser()
+                if not candidate.is_absolute():
+                    candidate = resolved.task_dir / candidate
+                candidate = candidate.resolve()
+                try:
+                    candidate.relative_to(resolved.task_dir)
+                except ValueError as exc:
+                    raise AtlasImportError(
+                        f"{asset_type} manifest path escapes its task directory: "
+                        f"{candidate}"
+                    ) from exc
+                return candidate
+
+        # Fallback: the operator writes the manifest beside the atlas. In per-game
+        # mode that is `sprite.json` / `tileset.json`; in flat mode it carries the
+        # task-id prefix.
+        default_name = keys[-1] if keys else "manifest.json"
+        direct = resolved.task_dir / default_name
+        if direct.is_file():
+            return direct
+        prefixed = resolved.path.parent / f"{resolved.task_id}_{default_name}"
+        if prefixed.is_file():
+            return prefixed
+        return direct
 
     def validate(
         self,

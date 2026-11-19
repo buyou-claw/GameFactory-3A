@@ -25,6 +25,10 @@ ASSET_TYPE_TASK_KIND = {
     "scene": "3d_scene",
     "motion": "motion",
     "audio": "audio",
+    # Atlas kinds carry their own task kinds: their artifacts are a grid manifest
+    # plus an atlas, not a single mesh.
+    "sprite": "sprite",
+    "tileset": "tileset",
 }
 
 

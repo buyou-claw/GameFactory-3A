@@ -38,6 +38,10 @@ GODOT_ASSET_TYPE_DEFAULT_DESTS = {
     "static_mesh": DEFAULT_PROP_DEST,
     "weapon": DEFAULT_WEAPON_DEST,
     "audio": DEFAULT_AUDIO_DEST,
+    # Atlas kinds: the generated TileSet/SpriteFrames lands next to its atlas, so
+    # the resource and the texture it references stay together.
+    "sprite": "assets/imported/sprites",
+    "tileset": "assets/imported/tilesets",
 }
 
 

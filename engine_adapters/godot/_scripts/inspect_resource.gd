@@ -19,12 +19,17 @@ func _inspect() -> void:
 		"is_texture_2d": false,
 		"is_audio_stream": false,
 		"is_material": false,
+		"is_sprite_frames": false,
+		"is_tileset": false,
 		"instantiable": false,
 		"nodes": [],
 		"animations": [],
 		"animation_details": [],
 		"skeletons": [],
 		"skinned_meshes": [],
+		"sprite_frames": {},
+		"tilesets": [],
+		"animated_sprites": [],
 		"error": "",
 	}
 	var resource = load(resource_path)
@@ -38,6 +43,8 @@ func _inspect() -> void:
 		report["is_texture_2d"] = resource is Texture2D
 		report["is_audio_stream"] = resource is AudioStream
 		report["is_material"] = resource is Material
+		report["is_sprite_frames"] = resource is SpriteFrames
+		report["is_tileset"] = resource is TileSet
 		if resource is PackedScene:
 			var instance: Node = resource.instantiate()
 			if instance == null:
@@ -53,6 +60,12 @@ func _inspect() -> void:
 		elif resource is Animation:
 			report["ok"] = true
 			_collect_animation(resource, report, "", resource_path.get_file(), ".", null, null)
+		elif resource is SpriteFrames:
+			report["ok"] = true
+			report["sprite_frames"] = _describe_sprite_frames(resource)
+		elif resource is TileSet:
+			report["ok"] = true
+			report["tilesets"].append(_describe_tileset(resource))
 		else:
 			report["ok"] = true
 	_write_report(report_path, report)
@@ -92,9 +105,72 @@ func _collect_scene(node: Node, report: Dictionary, relative_path: String, scene
 		for library_name in node.get_animation_library_list():
 			var library: AnimationLibrary = node.get_animation_library(library_name)
 			_collect_animation_library(library, report, str(library_name), relative_path, node, scene_root)
+	if node is AnimatedSprite2D:
+		# A sprite sheet's animations live on SpriteFrames, not AnimationPlayer, so
+		# they are invisible to the animation collection above.
+		var frames_resource: SpriteFrames = node.sprite_frames
+		report["animated_sprites"].append({
+			"path": relative_path,
+			"animation": node.animation,
+			"autoplay": node.autoplay,
+			"has_sprite_frames": frames_resource != null,
+			"animation_count": frames_resource.get_animation_names().size() if frames_resource != null else 0,
+			"animation_names": Array(frames_resource.get_animation_names()) if frames_resource != null else [],
+		})
+	if node is TileMapLayer:
+		var layer_tileset: TileSet = node.tile_set
+		report["tilesets"].append({
+			"path": relative_path,
+			"attached": layer_tileset != null,
+			"source_count": layer_tileset.get_source_count() if layer_tileset != null else 0,
+			"used_cells": node.get_used_cells().size(),
+		})
 	for child in node.get_children():
 		var child_path := str(child.name) if relative_path == "." else relative_path.path_join(str(child.name))
 		_collect_scene(child, report, child_path, scene_root)
+
+
+func _describe_sprite_frames(frames: SpriteFrames) -> Dictionary:
+	# Numbers, not just names: the caller compares these against the sprite
+	# manifest, and a name list alone cannot show that a direction lost frames.
+	var animation_names: Array[String] = []
+	var animation_frame_counts: Dictionary = {}
+	var animation_fps: Dictionary = {}
+	for animation_name in frames.get_animation_names():
+		animation_names.append(str(animation_name))
+		animation_frame_counts[str(animation_name)] = frames.get_frame_count(animation_name)
+		animation_fps[str(animation_name)] = frames.get_animation_speed(animation_name)
+	return {
+		"animation_count": animation_names.size(),
+		"animation_names": animation_names,
+		"animation_frame_counts": animation_frame_counts,
+		"animation_fps": animation_fps,
+	}
+
+
+func _describe_tileset(tileset: TileSet) -> Dictionary:
+	var sources: Array[Dictionary] = []
+	var tileset_tile_count := 0
+	for source_index in tileset.get_source_count():
+		var source_id := tileset.get_source_id(source_index)
+		var source := tileset.get_source(source_id)
+		var source_tile_count := 0
+		if source is TileSetAtlasSource:
+			source_tile_count = source.get_tiles_count()
+		sources.append({
+			"source_id": source_id,
+			"class": source.get_class() if source != null else "",
+			"tile_count": source_tile_count,
+		})
+		tileset_tile_count += source_tile_count
+	return {
+		"path": ".",
+		"attached": true,
+		"source_count": tileset.get_source_count(),
+		"tile_count": tileset_tile_count,
+		"tile_size": {"x": tileset.tile_size.x, "y": tileset.tile_size.y},
+		"sources": sources,
+	}
 
 
 func _collect_animation_library(library: AnimationLibrary, report: Dictionary, library_name: String, player_path: String, player: AnimationPlayer, scene_root: Node) -> void:

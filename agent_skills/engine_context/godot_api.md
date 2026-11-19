@@ -163,6 +163,8 @@ include `replace_existing` and import hints.
 | `godot.assets.import_texture(source, **kwargs)` | Typed `Texture2D` import; accepts `destination`/`options` | Corrupt/unsupported image, missing imported resource or wrong class fails | E2 |
 | `godot.assets.import_effect(source, **kwargs)` | Typed effect resource import; accepts `destination`/`options` | Wrong source/target/native load contract fails | E2 |
 | `godot.assets.import_audio(source, **kwargs)` | Typed `AudioStream` import; accepts `destination`/`options` | Decode/load/class mismatch fails | E2 |
+| `godot.assets.import_sprite(source, *, destination="", animation_prefix="", fps=None, options=None)` | Atlas PNG → native `SpriteFrames` with one animation per direction, plus an `AnimatedSprite2D` scene; the manifest grid is version-checked and Godot loads the result before success | Unsupported grid, missing manifest, `SpriteFrames` that loads with zero animations, or a failed native validation | E2 |
+| `godot.assets.import_tileset(source, *, destination="", options=None)` | Atlas PNG → native `TileSet` with one atlas source and every cell registered, plus a `TileMapLayer` scene | Grid that does not exactly tile the atlas, missing manifest, non-`TileSet` result, or failed native validation | E2 |
 | `godot.assets.validate(source, asset_type, *, destination="", options=None)` | Runs source identity, format, destination and conflict preflight without copying | Returns structured path/type/source errors and makes no changes | E2 |
 | `godot.assets.resolve_source(source, *, asset_type="")` | Resolves trusted task metadata/artifact path and returns source details | Missing metadata/key/file, identity mismatch, link or OUTPUT_ROOT escape fails | E2 |
 | `godot.assets.list(asset_type="", *, root="assets/imported")` | Lists in-project imported resources below a contained root | Traversal, external root, linked/special entries or unreadable project fails | E2 |
@@ -171,10 +173,18 @@ include `replace_existing` and import hints.
 | `godot.assets.register_resource(*, resource_path, asset_type, asset_id, source_path="", backend_class="", spawnable=None, metadata=None)` | Natively loads an existing canonical in-project `res://` resource, derives class/spawnability, and registers it; optional claims act as assertions | Traversal/link/missing resource, wrong type/class/spawnability, load/instantiate failure or ambiguous registry upsert fails without writing | E2 |
 
 Supported asset types are `avatar`, `motion`, `scene`, `environment`, `effect`,
-`material`, `texture`, `prop`, `static_mesh`, `weapon`, and `audio`. glTF main
-files and local buffers/images are one transaction. Failed native validation
-restores replaced source files, adjacent `.import` files, matching
-`.godot/imported` cache files, and the prior registry.
+`material`, `texture`, `prop`, `static_mesh`, `weapon`, `audio`, `sprite`, and
+`tileset`. glTF main files and local buffers/images are one transaction. Failed
+native validation restores replaced source files, adjacent `.import` files,
+matching `.godot/imported` cache files, and the prior registry.
+
+`sprite` and `tileset` are the two **atlas** types, and they behave differently from
+the rest: the atlas PNG is imported as a texture first, then the task's grid
+manifest is translated into a Godot-native resource — `SpriteFrames` (one animation
+per direction) or `TileSet` (one atlas source, every cell registered explicitly) —
+plus an instanceable scene. The manifest is version-checked before anything is
+written, and the generated resource is loaded by Godot afterwards, because a
+resource whose text looks plausible can still load with zero animations.
 
 ### Animation and material binding
 
