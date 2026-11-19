@@ -1,0 +1,4 @@
+﻿// Cross-game sprite-sheet task list. See agent_skills/asset_qa/sprite/SKILL.md.
+// `frame_source` is a repo-relative directory of <direction>/<frame>.png.
+{"game_id": "gameA_fighting_arena_ue", "task_id": "fighter_walk_8way", "frame_source": "assets/fighters/hero/walk", "directions": ["down", "down_right", "right", "up_right", "up", "up_left", "left", "down_left"], "cell_width": 64, "cell_height": 64, "grounded": true, "seed": 42}
+{"game_id": "gameA_fighting_arena_ue", "task_id": "fighter_attack_8way", "frame_source": "assets/fighters/hero/attack", "directions": ["down", "down_right", "right", "up_right", "up", "up_left", "left", "down_left"], "cell_width": 64, "cell_height": 64, "grounded": true, "animation": "attack", "seed": 42}

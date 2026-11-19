@@ -1,0 +1,5 @@
+﻿// Cross-game tileset task list. See agent_skills/asset_qa/tileset/SKILL.md.
+// `atlas_path` is a repo-relative tile atlas; the grid is derived if omitted.
+{"game_id": "gameB_forest_adventure_ue", "task_id": "forest_ground", "atlas_path": "assets/tiles/forest_ground.png", "tile_width": 16, "tile_height": 16, "columns": 8, "rows": 4, "tileable": true}
+{"game_id": "gameB_forest_adventure_ue", "task_id": "dungeon_walls", "atlas_path": "assets/tiles/dungeon_walls.png", "tile_width": 16, "tile_height": 16, "columns": 8, "rows": 4, "tileable": false}
+{"game_id": "gameC_fps_tactical_ue", "task_id": "facility_floor", "atlas_path": "assets/tiles/facility_floor.png", "tile_width": 32, "tile_height": 32, "columns": 4, "rows": 4, "tileable": true}
