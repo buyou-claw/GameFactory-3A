@@ -25,6 +25,10 @@ subdirectories of it.
 | 3D scene generation | `<REPO_PATH>/agent_skills/asset_qa/3d_scene/SKILL.md` | Scene generation or assembly, layout, environment quality, and scene-level review |
 | Motion | `<REPO_PATH>/agent_skills/asset_qa/motion/SKILL.md` | Rigging, generation/fetch, retargeting, import, and in-game motion review |
 | CG video | `<REPO_PATH>/agent_skills/asset_qa/cg_video/SKILL.md` | CG prompt direction, backend selection, generation, artifact layout, and video QA |
+| Numeric design | `<REPO_PATH>/agent_skills/asset_qa/balance/SKILL.md` | Combat stats, progression curves, economy, loot tables, and the simulation gates that make the numbers verifiable |
+| 2D characters and props | `<REPO_PATH>/agent_skills/asset_qa/sprite/SKILL.md` | Frame sets, direction completeness, foot-line stability, left/right mirror correctness, and atlas layout |
+| Tile-based maps | `<REPO_PATH>/agent_skills/asset_qa/tileset/SKILL.md` | Tile grids, gutter, dimensions, and the seam gate that catches a map that renders as a visible grid |
+| Music beds | `<REPO_PATH>/agent_skills/asset_qa/music/SKILL.md` | Loudness targets, true-peak ceilings, loop-seam verification, and delivery format |
 
 Read the selected engine contract from `<REPO_PATH>/agent_skills/engine_context/` before
 importing an approved asset or scene. The engine documents define formats,
@@ -48,6 +52,22 @@ Do not fix an asset's orientation or scale by scattering compensating rotations
 inside gameplay code. Record validated asset metadata in the engine’s documented
 asset flow, then let the runtime apply it consistently.
 
+## Two asset families do not generate anything
+
+`balance` derives its numbers, but `sprite` and `tileset` go further: this framework
+has **no pixel-art generator at all**. Their operators take frames or an atlas as
+input and own everything *after* the art exists — cell geometry, direction
+completeness, frame alignment, left/right correctness, grid exactness, seam quality,
+and the engine hand-off. Stated plainly because it changes what to expect: asking
+the framework for a sprite sheet without supplying art should return a clear
+"frames are the input" error, not a plausible-looking placeholder.
+
+The art source is deliberately injectable — a licensed pack, an artist's export, or
+a generator the caller wired in — so the quality gates apply whichever route it came
+from. `agent_skills/asset_qa/{sprite,tileset}/SKILL.md` documents the exact contract
+and, for sprite, why the mirror gate needs laterally asymmetric art to mean
+anything.
+
 ## Environment setup map
 
 Use the task-specific installer below before the relevant generation route. All
@@ -64,6 +84,9 @@ rather than the shared script directly.
 | Motion | `bash scripts/asset_env_setup/gen_motion/install.sh` | Then `source scripts/asset_env_setup/gen_motion/runtime_env.sh` |
 | Audio | `bash scripts/asset_env_setup/audio/cloud_api_install.sh` | Local checkpoints follow `<REPO_PATH>/agent_skills/asset_qa/audio/SKILL.md` |
 | CG video | `bash scripts/asset_env_setup/cg_video/cloud_api_install.sh` | Local MiniMax H3: `bash scripts/asset_env_setup/cg_video/minimax_h3_install.sh` |
+| Numeric design | No setup required — no weights and no API key | The deterministic route is pure Python; the LLM route needs only an injected reasoning backend |
+| Sprite / tileset | No setup required — no weights and no API key | These kinds **assemble** existing art rather than generating it. See the note below |
+| Music | A wrapper you provide in `<REPO_PATH>/models/gen_music/` | No wrapper ships. Verify the weights licence before wiring one in |
 
 ## Paid cloud backend: ask the user before spending
 
@@ -78,6 +101,12 @@ money, so the agent must **stop and ask** rather than assume a key exists.
 | Image / T-pose | Seedream via Volcengine Ark | <https://console.volcengine.com/ark> | `ARK_API_KEY` |
 | Audio | Seed Audio via Volcengine | <https://console.volcengine.com/speech/> | `SEED_AUDIO_API_KEY` |
 | CG video | Seedance via Ark, then MiniMax Hailuo | <https://console.volcengine.com/ark>, <https://platform.minimax.io/user-center/basic-information/interface-key> | `ARK_API_KEY`, `MINIMAX_API_KEY` |
+| Numeric design | **None — this asset type is free** | not applicable | — |
+
+Numeric design is the one asset type with no paid route at all: it is derived
+from an intent by deterministic code and scored by a CPU-only simulation, so no
+credits are involved and the ask-before-spending step does not apply. See
+`<REPO_PATH>/agent_skills/asset_qa/balance/SKILL.md`.
 
 Before the first paid call:
 

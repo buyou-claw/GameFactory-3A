@@ -83,6 +83,9 @@ asks for multiple independent deliverables.
 | Rig, generate, fetch, or retarget motion | `<REPO_PATH>/agent_skills/asset_qa/motion/SKILL.md` | the selected engine API before importing the motion |
 | Prepare a character image or T-pose | `<REPO_PATH>/agent_skills/asset_qa/image/SKILL.md` | the selected 3D-object or motion skill after preprocessing |
 | Generate dialogue or sound effects | `<REPO_PATH>/agent_skills/asset_qa/audio/SKILL.md` | the selected engine API before in-game integration |
+| Design combat numbers, curves, economy, or loot | `<REPO_PATH>/agent_skills/asset_qa/balance/SKILL.md` | the selected engine API when the tables are bound into the engine |
+| Author 2D character or prop sprites | `<REPO_PATH>/agent_skills/asset_qa/sprite/SKILL.md` | the selected engine API for the sprite/atlas import path |
+| Author a tile-based map's tileset | `<REPO_PATH>/agent_skills/asset_qa/tileset/SKILL.md` | the selected engine API for the tileset import path |
 | Generate CG video | `<REPO_PATH>/agent_skills/asset_qa/cg_video/SKILL.md` | `<REPO_PATH>/agent_skills/asset_qa/cg_video/game-cg-director/SKILL.md` when the plan defines a clip's purpose but not yet a model-ready prompt; the selected engine API when the video is used in-game |
 | Improve game feel or playable cameras | `<REPO_PATH>/agent_skills/game-feel/SKILL.md` | selected engine API; confirmed Mechanic contract and UI presentation |
 | Render code-authored video scenes or choose a camera strategy | [game-feel](game-feel/SKILL.md) | [Camera steps](game-feel/references/camera-view.md); selected engine API and native recorder |
