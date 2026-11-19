@@ -30,6 +30,28 @@ Executable part (under `<REPO_PATH>/test/`, where code belongs):
 | `<REPO_PATH>/test/harness/stubs.py` | Fake models + fixtures — run any chain on CPU in milliseconds |
 | `<REPO_PATH>/test/harness/smoke.py` | End-to-end chain run with stub models, asserts the output layout |
 
+### Harness dependencies — CPU only, but more than three packages
+
+The harness needs no GPU, no weights and no network, but it is **not** just
+`pillow` + `numpy`:
+
+```bash
+python -m pip install pillow numpy scipy "trimesh[easy]"
+```
+
+`trimesh` declares only numpy as a hard dependency; the meshing paths used by the
+3d_object / 3d_scene / motion chains reach `networkx`
+(`trimesh.repair.fill_holes`) and `scipy`, which trimesh imports lazily. Plain
+`pip install trimesh` therefore fails *mid-chain* — which is why `smoke.py`
+preflights the whole set in `HARNESS_REQUIREMENTS` and exits 3 with this install
+line instead of raising an opaque `ModuleNotFoundError`. `trimesh` belongs to the
+external-clone category of `<REPO_PATH>/third_party/`, so it is not in a
+requirements file.
+
+`<REPO_PATH>/scripts/verify_smoke_preflight.mjs` proves that preflight works: it
+temporarily hides the installed `trimesh`, asserts `smoke.py` exits 3 with the
+install hint, then restores the package. Run it with `node` from the repo root.
+
 ## The three layers
 
 ```

@@ -185,6 +185,10 @@ API 上下文。
 | 动作生成 | 骨骼、生成动作、重定向动画片段 | `pipeline/assets_gen/gen_motion/` |
 | 音频生成 | 对话、音效、环境声与 WAV 资产 | `pipeline/assets_gen/gen_audio/` |
 | CG 视频生成 | 文本、首帧、首尾帧、参考图驱动的 MP4 | `pipeline/assets_gen/gen_cg_video/` |
+| 音乐生成 | 经响度归一与循环点校验的配乐素材（菜单/战斗/探索） | `pipeline/assets_gen/gen_music/` |
+| 数值设计 | 战斗数值、成长曲线、经济与掉落表，附仿真证据 | `pipeline/assets_gen/gen_balance/` |
+| 2D 精灵 | 统一网格的方向图集，含逐帧几何与对齐闸门 | `pipeline/assets_gen/gen_sprite/` |
+| 瓦片集 | 经校验的瓦片网格，含 gutter、2 的幂与接缝度量 | `pipeline/assets_gen/gen_tileset/` |
 | 玩法生成 | 引擎原生的机制与运行时行为 | `pipeline/code_gen/gen_mechanic/` |
 | UI 生成 | HUD、菜单、界面与交互流程 | `pipeline/code_gen/gen_ui/` |
 | 完整游戏切片 | 资产、玩法、UI 与评测的协同结果 | 由 Agent 依据 `agent_skills/setting_overview.md` 编排 |

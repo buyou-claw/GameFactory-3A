@@ -184,6 +184,10 @@ and use its CPU-only smoke harness before requiring model weights or a GPU.
 | Motion | rigs, generated motion, retargeted animation clips | `pipeline/assets_gen/gen_motion/` |
 | Audio | dialogue, sound effects, ambience, and WAV assets | `pipeline/assets_gen/gen_audio/` |
 | CG video | text-, frame-, and reference-conditioned MP4 clips | `pipeline/assets_gen/gen_cg_video/` |
+| Music | normalized, loop-verified music beds for menus, combat, and exploration | `pipeline/assets_gen/gen_music/` |
+| Numeric design | combat stats, progression curves, economy and loot tables with simulation evidence | `pipeline/assets_gen/gen_balance/` |
+| 2D sprites | uniform directional atlases with per-frame geometry and alignment gates | `pipeline/assets_gen/gen_sprite/` |
+| Tilesets | verified tile grids with gutter, power-of-two and seam measurements | `pipeline/assets_gen/gen_tileset/` |
 | Gameplay generation | engine-native mechanics and runtime behavior | `pipeline/code_gen/gen_mechanic/` |
 | UI generation | HUDs, menus, screens, and interaction flows | `pipeline/code_gen/gen_ui/` |
 | Full game slice | coordinated assets, gameplay, UI, and evaluation | driven by the agent through `agent_skills/setting_overview.md` |
