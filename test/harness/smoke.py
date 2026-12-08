@@ -18,8 +18,16 @@ What it proves:
 Everything is written under `run_id="_smoke"` and removed again on success, so a
 real run is never touched.
 
-Requires only `pillow`, `numpy` (and `scipy` for the tpose chain) — no torch, no
-CUDA. Exits 3 with an install hint when they are missing.
+Runs on CPU with no torch, no CUDA, no weights and no network. The dependency
+set is declared in `HARNESS_REQUIREMENTS` below: `pillow`, `numpy`, `scipy`, and
+`trimesh`, which the 3d_object / 3d_scene / motion chains import. `trimesh`
+declares only numpy as a hard dependency, but the meshing paths those chains use
+reach `networkx` and `scipy`, which it raises on lazily — without them the
+failure surfaces as an opaque mid-run traceback instead of a missing dependency.
+Installing `trimesh[easy]` covers all of it in one step.
+
+Exits 3 with an install hint when any required module is missing, before a chain
+is built.
 
 Usage:
     python test/harness/smoke.py                    # all stubbed kinds
@@ -31,6 +39,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import shutil
 import sys
@@ -66,6 +75,63 @@ except ModuleNotFoundError as _e:                                    # pragma: n
 SMOKE_RUN_ID = "_smoke"
 SMOKE_GAME = "_smoke_game"
 
+#: Import name -> the chains that need it, so a missing dependency is named
+#: together with the work it blocks instead of failing mid-run.
+#:
+#: `trimesh` hard-requires only numpy; its meshing helpers reach `networkx` and
+#: `scipy` lazily, so those are listed explicitly — `pip install trimesh` alone
+#: is not enough for the 3d_object / 3d_scene chains.
+HARNESS_REQUIREMENTS: dict[str, tuple[str, ...]] = {
+    "numpy": ("every chain",),
+    "PIL": ("every chain",),
+    "scipy": ("tpose", "3d_object", "3d_scene", "motion (via trimesh)"),
+    "trimesh": ("3d_object", "3d_scene", "motion"),
+    "networkx": ("3d_scene (via trimesh.repair.fill_holes)"),
+}
+
+#: What to tell the user when HARNESS_REQUIREMENTS is not satisfied.
+INSTALL_HINT = (
+    "        The harness needs no GPU and no weights — just:\n"
+    "            python -m pip install pillow numpy scipy \"trimesh[easy]\"\n"
+    "        `trimesh[easy]` pulls in networkx and scipy, which trimesh's\n"
+    "        meshing helpers import lazily; plain `pip install trimesh` is not\n"
+    "        enough for the 3d_object / 3d_scene chains."
+)
+
+
+def _module_available(name: str) -> bool:
+    """True when `name` can be imported, without importing it for real."""
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def missing_requirements(kinds: list[str] | None = None) -> list[str]:
+    """
+    Missing modules, in declaration order.
+
+    The dependency set is a property of the harness as a whole, so the check is
+    global: a missing `trimesh` is reported even when the current run is scoped
+    to one unrelated `--kind`. `kinds` is accepted for callers that want to
+    label the report, not to narrow what is checked.
+    """
+    return [name for name in HARNESS_REQUIREMENTS if not _module_available(name)]
+
+
+def report_missing_requirements(missing: list[str]) -> None:
+    """Print the missing modules, the chains they block, and how to install them."""
+    print(
+        f"[smoke] Missing CPU-only dependenc{'y' if len(missing) == 1 else 'ies'}: "
+        f"{', '.join(missing)}\n"
+        + "".join(
+            f"          {name} → needed by: {', '.join(HARNESS_REQUIREMENTS[name])}\n"
+            for name in missing
+        )
+        + INSTALL_HINT + "\n",
+        file=sys.stderr,
+    )
+
 #: Required keys in an operator's result dict (operatar_require.md R3).
 REQUIRED_RESULT_KEYS = ("task_id", "elapsed_sec", "game_id", "task_kind", "output_dir")
 
@@ -85,6 +151,12 @@ EXTRA_TASK_FIELDS: dict[str, dict] = {
         "language": "English",
         "speaker_id": "Ryan",
         "sample_rate": 24_000,
+    },
+    "music": {
+        "prompt": "A short seamless combat loop, 120 BPM, driving synth.",
+        "duration_sec": 1.0,
+        "loop_required": True,
+        "target_lufs": -16.0,
     },
 }
 
@@ -113,6 +185,19 @@ def _make_task(kind: str, task_id: str, game_id: str | None = None) -> dict:
     }
     if game_id is not None:
         task["game_id"] = game_id
+    if kind == "sprite":
+        # Sprite packing has no model: the frames are the input. A four-direction
+        # subset keeps the smoke run fast while still exercising the mirror gate.
+        task["frames"] = stubs.stub_sprite_frames(
+            directions=("down", "right", "up", "left"), frames_per_direction=3,
+        )
+        task["direction_count"] = 4
+    if kind == "tileset":
+        # Tileset authoring likewise takes an atlas rather than producing one.
+        atlas, layout = stubs.StubTilesetAtlas.build()
+        task["atlas"] = atlas
+        task["tileable"] = True
+        task.update(layout)
     if kind == "motion":
         fixture_dir = paths.OUTPUT_ROOT / "_smoke_motion_inputs"
         fixture_dir.mkdir(parents=True, exist_ok=True)
@@ -296,6 +381,13 @@ def main() -> int:
               f"in stubs.py. Available: {sorted(stubs.STUB_OPERATOR_KWARGS)}",
               file=sys.stderr)
         return 2
+
+    # Dependency preflight — before any operator is built, so a missing module
+    # reads as a missing dependency instead of an opaque mid-chain traceback.
+    missing = missing_requirements(kinds)
+    if missing:
+        report_missing_requirements(missing)
+        return 3
 
     print("\033[1m3AGameFactory develop_harness — chain smoke test (stub models)\033[0m")
     print(f"output root: {paths.rel_to_repo(paths.OUTPUT_ROOT)}")

@@ -22,7 +22,11 @@ pipeline/
 │   ├── gen_3d_scene/{run.py, eval.py, render.py}  # image / footage → scene mesh
 │   ├── gen_motion/{run.py, eval.py}         #   text or downloaded clip + skeleton → animation
 │   ├── gen_cg_video/{run.py, eval.py}       #   text / frame → CG video
-│   └── gen_audio/{run.py, eval.py}          #   text / reference → dialogue or game SFX
+│   ├── gen_audio/{run.py, eval.py}          #   text / reference → dialogue or game SFX
+│   ├── gen_music/{run.py, eval.py}          #   prompt → normalized, loop-checked music bed
+│   ├── gen_balance/{run.py, eval.py}        #   design intent → tables, curves, simulation evidence
+│   ├── gen_sprite/{run.py, eval.py}         #   per-direction frames → atlas + geometry manifest
+│   └── gen_tileset/{run.py, eval.py}        #   tile atlas → verified grid + seam measurements
 │
 └── code_gen/                                # Code generation tasks
     ├── gen_mechanic/{run.py, eval.py}       #   spec + engine template → code + trace
@@ -33,6 +37,19 @@ An end-to-end game slice has no runner of its own: the agent orchestrates the
 task runners above by following `agent_skills/setting_overview.md`. The
 `pipeline` task kind stays registered in `common/paths.py` so slice artifacts and
 `pipeline_task.jsonl` inputs keep a stable location.
+
+## Asset kinds that share one evaluation sweep
+
+`gen_sprite` and `gen_tileset` differ only in the kind name and the metrics module
+they call, so their scoring loop lives once in `common/artifact_eval.py` and each
+`eval.py` is a thin wrapper around `run_eval_cli(...)`. That helper generates
+nothing and imports no model, so it honours `pipeline_require.md` R5 exactly as an
+inline sweep would.
+
+It is deliberately **not** a runner. Each `run.py` keeps its own `load_*` /
+`make_operator` / `generate` / `run_from_jsonl` / `main`, because the contract makes
+those five names a public API that `test/` imports — sharing them across kinds would
+trade a little duplication for breaking the documented surface.
 
 ## Public asset-generation API
 

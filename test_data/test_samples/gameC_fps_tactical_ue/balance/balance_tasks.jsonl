@@ -1,0 +1,4 @@
+// One numeric-design task per line. See agent_skills/asset_qa/balance/SKILL.md.
+// Fields: game_id, task_id, design_brief + optional intent overrides, seed, trials.
+{"game_id": "gameC_fps_tactical_ue", "task_id": "tactical_combat_core", "design_brief": "Three archetypes for a tactical FPS: a durable breacher, a mobile entry fragger, and a support with utility. Time-to-kill around eight seconds at close range, no dominant pick, and an economy that stays stable across a short mission.", "seed": 42}
+{"game_id": "gameC_fps_tactical_ue", "task_id": "tactical_loot_tiers", "design_brief": "Loot progression for a tactical FPS: three rarity tiers tied to mission difficulty, with rare items staying genuinely rare in the early missions.", "seed": 7, "targets": {"ttk_sec": 8.0, "balance_spread_max": 0.4, "sink_ratio_target": 0.65}}

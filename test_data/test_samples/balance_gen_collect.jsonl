@@ -1,0 +1,5 @@
+// Cross-game numeric-design task list. One line per design; see
+// agent_skills/asset_qa/balance/SKILL.md for the intent schema.
+{"game_id": "gameA_fighting_arena_ue", "task_id": "arena_roster", "design_brief": "Four archetypes for a close-quarters fighting arena: a heavy tank, a fast rushdown duelist, a mid-range bruiser and a defensive zoner. Rounds should last around ten seconds and no archetype should dominate the matchup chart.", "seed": 42}
+{"game_id": "gameB_forest_adventure_ue", "task_id": "adventure_progression", "design_brief": "Progression and economy for a forest exploration adventure: a long XP curve, gentle stat growth, and a currency economy balanced between exploration rewards and gear upgrades.", "seed": 11}
+{"game_id": "gameD_racing_unity", "task_id": "racing_vehicle_tiers", "design_brief": "Three vehicle tiers for an arcade racer: a balanced starter, a high-top-speed car with poor handling, and a high-acceleration car with a low ceiling. No tier should win every track.", "seed": 23}

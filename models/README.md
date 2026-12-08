@@ -30,6 +30,9 @@ classification, response cache, submit → poll → download) lives in
 | `gen_audio` | `WooshDFlowModel` | `gen_audio/woosh_model.py` | local weights | Woosh-DFlow, Woosh-AE, TextConditionerA checkpoints; weights are CC-BY-NC |
 | `gen_motion` | `PuppeteerModel` | `gen_motion/puppeteer_model.py` | external source + local weights | CUDA rigging runtime |
 | `gen_motion` | `MoMaskModel` | `gen_motion/momask_model.py` | external source + local weights | CPU or CUDA generation runtime |
+| `gen_balance` | `LLMDesignerModel` | `gen_balance/llm_designer_model.py` | injected LLM | an LLM authors design *intent*; with no backend it derives intent offline |
+| `gen_balance` | `TableDesignerModel` | `gen_balance/table_designer_model.py` | **no weights** | deterministic intent expansion; CPU only |
+| `gen_music` | *(none)* | — | — | **No wrapper ships.** Music generation is the one asset family where this repository supplies the pipeline but not the generator; a caller writes a wrapper exposing `infer(prompt=..., duration_sec=..., seed=...) -> {"waveform", "sample_rate"}`. See the note below on licences |
 | `tools/image_matting` | `RMBGModel`, `DepthAnythingModel` | `tools/image_matting/{rmbg_model.py,depth_anything_model.py}` | local weights | — |
 | `tools/segmentation` | `SkySegmentationModel` | `tools/segmentation/sky.py` | local weights | `onnxruntime` (CPU is fine) |
 
@@ -74,6 +77,8 @@ the scene. Only segmentation finds it.
 | `gen_motion/`    | Motion generation and rigging models | Puppeteer and MoMask implemented; MDM, MLD, T2M-GPT, MotionGPT are candidates |
 | `gen_cg_video/`  | Cinematic / CG video generation      | LTX-2.3, HunyuanVideo, Wan, Mochi, CogVideoX, Open-Sora, Seedance 2, Kling 3, Veo 3, Sora 2, Runway Gen-4, Hailuo, Vidu |
 | `gen_audio/`     | Character voice, dialogue, and game sound generation | Seed Audio, Qwen3-TTS, and Woosh-DFlow implemented; other speech and SFX backends are candidates |
+| `gen_balance/`   | Numeric design: combat stats, curves, economy, loot | no weight-backed model exists — intent comes from an injected LLM or from the task itself, and `operators/gen_balance/funcs/` derives every number deterministically |
+| `gen_music/`     | Music beds for menus, combat, exploration | **intentionally empty.** `load_music_model()` raises with the interface a wrapper must satisfy rather than shipping a stub that pretends to compose. Check weights licences before wiring one in — several widely used music models are non-commercial |
 | `reasoning/`     | LLMs / VLMs used by the pipeline     | Claude, GPT-5.5, GLM, Kimi, DeepSeek, Gemini, Qwen, Grok, Llama, Mistral |
 | `tools/`         | Utility models (depth, RMBG, seg.)   | Depth-Anything, RMBG, SAM, etc.       |
 | `unified_model/` | Composite / multimodal pipelines     | e.g., end-to-end asset+motion models  |

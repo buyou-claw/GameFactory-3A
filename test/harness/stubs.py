@@ -1097,6 +1097,217 @@ class StubWorldPlayModel(_StubBase):
         return [image.convert("RGB") for _ in range(4)]
 
 
+class StubBalanceDesigner(_StubBase):
+    """
+    Mimics `models.gen_balance.LLMDesignerModel` / `TableDesignerModel`.
+
+    Numeric design is the one asset family with no weight-backed model: the
+    "model" authors an *intent*, and the operator derives every number from it.
+    This stub therefore returns a small real intent, which exercises the whole
+    validate -> derive -> simulate -> render chain in milliseconds while keeping
+    the artifact's shape identical to a production run.
+    """
+
+    #: A roster that stays inside the default targets, so the smoke run asserts on
+    #: a healthy design rather than tripping the balance gates on stub data.
+    ARCHETYPES = (
+        {"id": "vanguard", "role": "tank"},
+        {"id": "ranger", "role": "duelist"},
+        {"id": "adept", "role": "bruiser"},
+    )
+
+    def infer(self, intent: dict | str | None = None, seed: int = 42, **kw) -> dict:
+        self.calls.append({"op": "infer", "seed": seed})
+        payload = intent if isinstance(intent, dict) else {}
+        brief = payload.get("design_brief") or (intent if isinstance(intent, str) else "")
+        brief = str(brief or "smoke-test numeric design")
+        # Deliberately low trial counts and low variance: the determinism path
+        # (1 trial) is exercised elsewhere, and the smoke run should be fast.
+        return {
+            "name": payload.get("name") or brief.strip().splitlines()[0][:60],
+            "genre": "action",
+            "pitch": brief[:200],
+            "archetypes": list(self.ARCHETYPES),
+            "design_axes": {"damage_variance": 0.0, "crit_chance": 0.0},
+            "progression": {"max_level": 12, "levels_per_hour": 3.0, "stage_count": 6},
+            "economy": {"sources": {"quest": 150.0, "defeat": 60.0},
+                        "sinks": {"upgrade": 90.0, "consumable": 30.0}},
+            "loot": {"tier1": {"common": 0.90, "rare": 0.20, "epic": 0.04}},
+            "targets": {"ttk_sec": 8.0, "balance_spread_max": 0.45, "sink_ratio_target": 0.6},
+            "seed": int(seed),
+            "intent_source": "stub",
+        }
+
+
+class StubMusicModel(_StubBase):
+    """
+    Mimics a text-to-music backend such as ACE-Step or MusicGen.
+
+    Returns a deterministic stereo tone rather than noise, and — importantly —
+    returns a length that is a whole number of cycles, so the loop-seam gate has a
+    genuinely loopable artifact to pass. A stub whose output could never satisfy
+    the gate would make the smoke run assert the wrong thing.
+    """
+
+    def infer(self, prompt: str = "", duration_sec=None, seed: int = 42, **kw):
+        import numpy as np
+
+        self.calls.append({"op": "infer", "prompt": prompt, "seed": seed})
+        rate = 48_000
+        seconds = float(duration_sec or 1.0)
+        freq = 220.0
+        cycles = max(int(round(seconds * freq)), 1)
+        length = int(round(cycles / freq * rate))
+        t = np.arange(length) / rate
+        # Low amplitude: the loudness gate normalizes it, and a quiet stub keeps
+        # the peak limiter out of the way.
+        tone = 0.05 * np.sin(2 * np.pi * freq * t)
+        return {"waveform": np.stack([tone, tone * 0.5]), "sample_rate": rate}
+
+
+class StubSpriteFrames:
+    """
+    Produces frame sets for sprite tasks, standing in for whatever supplied the art.
+
+    The framework does not draw pixel art, so there is no pixel-art "model" to stub.
+    What this stands in for is the *art source* — a licensed pack, an artist's
+    export, or a generator wrapper — and it must produce frames a real sheet could
+    legitimately contain: every frame's feet on one ground line, and each
+    left/right pair a genuine mirror.
+
+    Mirroring follows `MIRROR_PAIRS`, the same table `metrics/` scores against, so
+    the stub cannot pass by accident while a real source would fail.
+    """
+
+    DIRECTIONS = ("down", "down_right", "right", "up_right",
+                  "up", "up_left", "left", "down_left")
+
+    #: Feet sit this far above the cell bottom in every frame.
+    _GROUND_MARGIN = 4
+
+    @classmethod
+    def _base_frame(cls, size: int, offset: int):
+        """
+        One frame: a head, a body, and a laterally asymmetric detail.
+
+        The asymmetric detail is the point. A horizontally symmetric shape — a
+        plain rectangle, say — is *identical* to its own mirror, so a sheet built
+        from one cannot distinguish a correct left/right pair from a copy of the
+        right facing the same way. The mirror gate would then be measuring
+        nothing. Real characters carry asymmetry (a weapon hand, a turning head,
+        a hanging scabbard), so a stub that passes the gate has to carry it too.
+        """
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(image)
+        body_w = max(size // 3, 2)
+        body_h = max(size // 2, 2)
+        left = size // 2 - body_w // 2 + offset
+        bottom = size - cls._GROUND_MARGIN
+        top = bottom - body_h
+        draw.rectangle([left, top, left + body_w, bottom], fill=(200, 80, 60, 255))
+
+        head_r = max(body_w // 2, 1)
+        head_top = top - 2 * head_r
+        draw.ellipse([left, head_top, left + body_w, top], fill=(240, 200, 160, 255))
+        # A feature offset to one side of the head: the asymmetry the mirror gate
+        # reads, and the closest cheap analogue of a real character's facing.
+        draw.rectangle([left + body_w - 1, head_top + head_r // 2,
+                        left + body_w + 1, head_top + head_r], fill=(40, 40, 60, 255))
+        # A satchel on the body's left flank, so the asymmetry is not only at the head.
+        draw.rectangle([left - 2, top + body_h // 2, left - 1, bottom - body_h // 4],
+                       fill=(90, 60, 30, 255))
+        return image
+
+    def frames_for(self, directions, frames_per_direction: int = 4, size: int = 32):
+        """`{direction: [PIL images]}` with deterministic, gate-passing geometry."""
+        from PIL import ImageOps
+
+        from operators.gen_sprite.funcs.pack_sprite import mirror_partner, normalize_direction
+
+        # Sorted so the canonical half of a mirror pair is generated before its
+        # partner, which keeps the lookup below order-independent.
+        resolved = sorted({normalize_direction(d) for d in directions})
+        # A left/right pair must differ: generate the canonical half, then mirror
+        # it for the partner so the pair is a true reflection by construction.
+        out: dict[str, list] = {}
+        for direction in resolved:
+            partner = mirror_partner(direction)
+            source = partner if (partner and partner in resolved and partner < direction) else None
+            if source is not None and source in out:
+                out[direction] = [ImageOps.mirror(f) for f in out[source]]
+                continue
+            out[direction] = [
+                self._base_frame(size, offset=(frame - 1) * 2)
+                for frame in range(frames_per_direction)
+            ]
+        # Return in the order the caller asked for, so the atlas rows read the way
+        # the task declared them.
+        requested = [normalize_direction(d) for d in directions]
+        return {d: out[d] for d in requested if d in out}
+
+
+def stub_sprite_frames(directions=None, frames_per_direction: int = 4, size: int = 32):
+    """
+    Frame set for a sprite smoke task, from `StubSpriteFrames`.
+
+    Module-level so both `smoke.py` and future callers can ask for a synthetic
+    frame set without reaching into the registry internals.
+    """
+    return StubSpriteFrames().frames_for(
+        directions or StubSpriteFrames.DIRECTIONS,
+        frames_per_direction=frames_per_direction,
+        size=size,
+    )
+
+
+class StubTilesetAtlas:
+    """
+    Builds an atlas for tileset tasks, standing in for whatever supplied the art.
+
+    The framework does not draw tileset art, so this stands in for the *art
+    source*. It has to produce an atlas a real one could legitimately be — grid
+    exact, gutter consistent — because a stub that could never satisfy the grid
+    gates would make the smoke run assert the wrong thing.
+
+    Tiles are solid fills per position: a solid tile is natively seamless in both
+    axes (the join repeats the same colour), so the seam gate has a genuinely
+    tileable sheet to pass. One tile is deliberately a copy of another so the
+    duplicate metric has something to find.
+    """
+
+    @staticmethod
+    def build(columns: int = 4, rows: int = 2, tile_size: int = 16,
+              margin: int = 0, spacing: int = 0, duplicate_last: bool = True):
+        """Return `(atlas image, layout kwargs)` for a tileset task."""
+        from PIL import Image, ImageDraw
+
+        from operators.gen_tileset.funcs.tile_atlas import expected_extent
+
+        width, height = expected_extent(tile_size, tile_size, columns, rows,
+                                        margin, spacing)
+        atlas = Image.new("RGBA", (width, height), (0, 0, 0, 255))
+        draw = ImageDraw.Draw(atlas)
+        palette = [
+            (46, 84, 40), (58, 104, 48), (70, 124, 56), (84, 140, 64),
+            (96, 120, 80), (110, 138, 92), (124, 156, 104), (138, 174, 118),
+        ]
+        for row in range(rows):
+            for column in range(columns):
+                index = row * columns + column
+                if duplicate_last and index == columns * rows - 1:
+                    colour = palette[0]          # deliberate duplicate of tile 0
+                else:
+                    colour = palette[index % len(palette)]
+                x = margin + column * (tile_size + spacing)
+                y = margin + row * (tile_size + spacing)
+                draw.rectangle([x, y, x + tile_size - 1, y + tile_size - 1], fill=colour)
+        return atlas, {"tile_width": tile_size, "tile_height": tile_size,
+                       "columns": columns, "rows": rows,
+                       "margin": margin, "spacing": spacing}
+
+
 # ── Registry ──────────────────────────────────────────────────────────────────
 
 #: task_kind -> {backend name: stub class} for slots with several backends.
@@ -1162,6 +1373,22 @@ STUB_OPERATOR_KWARGS: dict[str, Any] = {
             if model_key == "seed_audio" else StubWooshDFlowModel()
         ),
     },
+    # Numeric design: the injected object authors intent only; the operator derives
+    # the tables, curves and simulation report from it.
+    "balance": lambda model_key=None: {
+        "design_model": StubBalanceDesigner(),
+        "trials": 64,
+    },
+    # Music: the model supplies raw audio; the operator owns loudness, peak and
+    # loop-seam normalization.
+    "music": lambda model_key=None: {
+        "music_model": StubMusicModel(),
+    },
+    # Sprite: no model — the operator packs frames whatever their source. The
+    # frames themselves are injected per task by `smoke.py`.
+    "sprite": lambda model_key=None: {},
+    # Tileset: likewise no model — the atlas is the input, injected per task.
+    "tileset": lambda model_key=None: {},
 }
 
 
@@ -1211,6 +1438,10 @@ OPERATOR_LOCATION: dict[str, tuple[str, str]] = {
     "motion": ("operators.gen_motion.operator", "GenMotionOperator"),
     "cg_video": ("operators.gen_cg_video.operator", "GenCGVideoOperator"),
     "audio": ("operators.gen_audio.operator", "GenAudioOperator"),
+    "balance": ("operators.gen_balance.operator", "GenBalanceOperator"),
+    "music": ("operators.gen_music.operator", "GenMusicOperator"),
+    "sprite": ("operators.gen_sprite.operator", "GenSpriteOperator"),
+    "tileset": ("operators.gen_tileset.operator", "GenTilesetOperator"),
     "mechanic": ("operators.gen_mechanic.operator", "GenMechanicOperator"),
     "ui": ("operators.gen_ui.operator", "GenUIOperator"),
 }

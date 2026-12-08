@@ -193,6 +193,14 @@ def validate_resource_inspection(
             "material must inherit Material or be an importable Texture2D, "
             f"got {resource_class}"
         )
+    elif normalized_type == "sprite" and not inspection.get("is_sprite_frames"):
+        errors.append(
+            f"sprite must load as SpriteFrames, got {resource_class}. An atlas PNG "
+            f"alone is not importable as a sprite sheet: the grid has to become a "
+            f"native resource first."
+        )
+    elif normalized_type == "tileset" and not inspection.get("is_tileset"):
+        errors.append(f"tileset must load as TileSet, got {resource_class}")
 
     node_classes = {
         str(item.get("class") or "")

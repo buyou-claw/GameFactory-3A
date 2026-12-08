@@ -26,6 +26,10 @@ metrics; 3D-object needs Chamfer + PBR checks; motion needs foot-skate + jerk).
 | `gen_motion` | `GenMotionOperator` | Rig a character, generate or fetch a clip, and retarget it | `rig_character`, `generate_motion`, `fetch_motion`, `retarget_motion` |
 | `gen_audio` | `GenAudioOperator` | Generate character dialogue and game sound effects | `generate_dialogue`, `generate_sound_effect`, `prepare_reference_audio`, `resample_audio` |
 | `gen_cg_video` | `GenCGVideoOperator` | Generate CG / cutscene video | — |
+| `gen_balance` | `GenBalanceOperator` | Numeric design: intent → derived tables/curves → seeded simulation evidence | `validate_intent`, `design_balance`, `simulate`, `render_balance` |
+| `gen_music` | `GenMusicOperator` | Music bed → normalized, loop-checked delivery audio + measurement report | `measure_loudness`, `loop_seams`, `write_music` |
+| `gen_sprite` | `GenSpriteOperator` | Per-direction frames → uniform atlas + per-frame geometry manifest | `pack_sprite` |
+| `gen_tileset` | `GenTilesetOperator` | Tile atlas → verified grid descriptor + seam measurements | `tile_atlas` |
 
 `gen_motion` covers rigging, text-to-motion, library downloads, and retargeting
 in one operator; `task_type` on the task selects the route, so there is no
@@ -43,10 +47,54 @@ Code generation for gameplay and UI has no operator layer: `pipeline/code_gen/ge
 and `pipeline/code_gen/gen_ui/` drive an agent against the engine adapters directly.
 
 `metrics/` exposes a single `evaluate(result, task)` entry point per task and runs
-without a model, weights, or a GPU. Only `gen_3d_scene` (boundary-edge ratio,
-largest-component share, stretch p99) and `gen_motion` (rig, BVH, and retarget
-artifact checks) are implemented; the remaining `metrics/` packages are empty
-placeholders.
+without a model, weights, or a GPU. `gen_3d_scene` (boundary-edge ratio,
+largest-component share, stretch p99), `gen_motion` (rig, BVH, and retarget artifact
+checks), `gen_balance` (pacing, roster spread, head-to-head fairness, curve
+monotonicity, loot validity), `gen_music` (sample rate, integrated loudness, true
+peak, loop seam), `gen_sprite` (cell geometry, direction completeness, foot-line
+spread, left/right mirror, edge clipping) and `gen_tileset` (grid exactness, power
+of two, seam gap, duplicates) are implemented; the remaining `metrics/` packages
+are empty placeholders.
+
+## Operators that take no model
+
+Four asset families need no injected model at all, and for two different reasons:
+
+| Operator | Why there is no model |
+|---|---|
+| `gen_balance` | Numeric design is **derived**, not sampled: the injected object authors only an *intent*, and `funcs/` computes every number deterministically |
+| `gen_sprite` | The framework **does not draw pixel art**. Frames arrive from a licensed pack, an artist, or a caller-wired generator; the operator owns alignment, direction completeness, and the engine hand-off |
+| `gen_tileset` | Same as sprites: the atlas is the input, and the operator owns the grid, the gutter, and the seam measurement |
+| `gen_music` | **Takes** a model (music cannot be derived from nothing), but the operator's real job is what happens afterwards — loudness normalization against a target, a true-peak ceiling, and the loop-seam measurement |
+
+This split is the point of the framework: it supplies the pipeline, the constraints
+and the evidence, and stays honest about which parts it cannot produce.
+
+## Note on `gen_balance`
+
+Numeric design is the one asset family with **no weight-backed model**. The
+injected object authors a design *intent* only — archetype names and roles, design
+axes, cadence, targets — and `funcs/` derives every stat, curve and probability
+from it with plain arithmetic. That split is what makes a generated design
+reproducible and scoreable on a CPU box, and it is enforced by the Skill at
+`<REPO_PATH>/agent_skills/asset_qa/balance/SKILL.md`.
+
+Two details are load-bearing and easy to "fix" wrongly:
+
+- **The reference frame must stay self-consistent.** `BASE_HEALTH / BASE_DAMAGE`
+  is a deliberate 8-second duel, and the default TTK target is anchored on the
+  same figure. When those drifted apart, the calibration below faithfully scaled
+  every archetype into a 100-second fight.
+- **Role multipliers do not cancel across a mixed roster.** Damage is therefore
+  calibrated in two passes: measure the roster's mean fight length under the
+  emitted damage model, then scale damage by `paced_ttk / measured_mean`.
+  `_verify_calibration()` asserts both the anchor and the emitted
+  `ttk_effective_sec` values, so a regression fails loudly instead of shipping a
+  design at the wrong tempo.
+
+Fairness is measured by **head-to-head duels with both sides swinging at once**,
+not by comparing marginal time-to-kill means — comparing means is biased toward
+whoever has the lower mean, so every roster would report a 0% or 100% win rate.
 
 ## Note on `gen_3d_scene`
 

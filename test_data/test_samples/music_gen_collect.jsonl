@@ -1,0 +1,4 @@
+// Cross-game music-bed task list. See agent_skills/asset_qa/music/SKILL.md.
+{"game_id": "gameA_fighting_arena_ue", "task_id": "arena_battle_loop", "prompt": "Aggressive orchestral-electronic battle loop for a fighting arena, heavy percussion, seamless.", "duration_sec": 40, "loop_required": true, "target_lufs": -15.0, "seed": 42}
+{"game_id": "gameB_forest_adventure_ue", "task_id": "forest_explore_loop", "prompt": "Warm acoustic forest exploration bed, strings and woodwinds, gentle, seamless, no vocals.", "duration_sec": 60, "loop_required": true, "target_lufs": -20.0, "seed": 11}
+{"game_id": "gameD_racing_unity", "task_id": "race_theme_loop", "prompt": "High-tempo synth-rock racing theme, 140 BPM, relentless drive, seamless.", "duration_sec": 36, "loop_required": true, "target_lufs": -14.0, "bpm": 140, "seed": 23}

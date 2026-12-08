@@ -91,6 +91,10 @@ asks for multiple independent deliverables.
 | Rig, generate, fetch, or retarget motion | `<REPO_PATH>/agent_skills/asset_qa/motion/SKILL.md` | the selected engine API before importing the motion |
 | Prepare a character image or T-pose | `<REPO_PATH>/agent_skills/asset_qa/image/SKILL.md` | the selected 3D-object or motion skill after preprocessing |
 | Generate dialogue or sound effects | `<REPO_PATH>/agent_skills/asset_qa/audio/SKILL.md` | the selected engine API before in-game integration |
+| Design combat numbers, curves, economy, or loot | `<REPO_PATH>/agent_skills/asset_qa/balance/SKILL.md` | the selected engine API when the tables are bound into the engine |
+| Author 2D character or prop sprites | `<REPO_PATH>/agent_skills/asset_qa/sprite/SKILL.md` | the selected engine API for the sprite/atlas import path |
+| Author a tile-based map's tileset | `<REPO_PATH>/agent_skills/asset_qa/tileset/SKILL.md` | the selected engine API for the tileset import path |
+| Generate a music bed | `<REPO_PATH>/agent_skills/asset_qa/music/SKILL.md` | the selected engine API for audio binding |
 | Generate CG video | `<REPO_PATH>/agent_skills/asset_qa/cg_video/SKILL.md` | the selected engine API when the video is used in-game |
 | Generate gameplay mechanics | `<REPO_PATH>/agent_skills/engine_context/engine_overview.md` | `<REPO_PATH>/agent_skills/code_gen/mechanic/game_generation.md`, then the selected engine API |
 | Generate UI or browser play | `<REPO_PATH>/agent_skills/engine_context/engine_overview.md` | `<REPO_PATH>/agent_skills/code_gen/ui/game_ui_generation.md`, then the selected engine API and `<REPO_PATH>/agent_skills/engine_context/browser_serving_api.md` |

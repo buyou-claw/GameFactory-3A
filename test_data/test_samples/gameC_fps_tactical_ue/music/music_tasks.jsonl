@@ -1,0 +1,4 @@
+// One music-bed task per line. See agent_skills/asset_qa/music/SKILL.md.
+// Fields: game_id, task_id, prompt, duration_sec, loop_required, target_lufs, bpm, seed.
+{"game_id": "gameC_fps_tactical_ue", "task_id": "combat_loop", "prompt": "Driving electronic combat loop, 128 BPM, tense, no vocals, seamless.", "duration_sec": 32, "loop_required": true, "target_lufs": -16.0, "bpm": 128, "seed": 42}
+{"game_id": "gameC_fps_tactical_ue", "task_id": "menu_ambient", "prompt": "Calm dark ambient menu bed, sparse pads, slow pulse, seamless, no vocals.", "duration_sec": 48, "loop_required": true, "target_lufs": -20.0, "seed": 7}
